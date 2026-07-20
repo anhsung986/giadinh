@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sơ Đồ Gia Đình - Kết Nối Database</title>
+    <!-- Nhúng Firebase SDK bản mới nhất (v10) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+
+        // Đã tự động điền cấu hình Firebase từ ảnh của bạn
+        const firebaseConfig = {
+            apiKey: "AIzaSyA1uR8QB2NA1Y-WuWNuIYLLMUphzNwcnNY",
+            authDomain: "giadinh-fd999.firebaseapp.com",
+            databaseURL: "https://giadinh-fd999-default-rtdb.firebaseio.com", // RTDB mặc định theo tên project
+            projectId: "giadinh-fd999",
+            storageBucket: "giadinh-fd999.firebasestorage.app",
+            messagingSenderId: "69509658145",
+            appId: "1:69509658145:web:b55d64dff9c606b5779560",
+            measurementId: "G-K9SK7TZ81R"
+        };
+
+        // Khởi tạo Firebase
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+        const treeRef = ref(db, 'familyTreeData');
+
+        // Xuất ra phạm vi toàn cục (window) để các hàm thuần JS bên dưới gọi được
+        window.firebaseDB = db;
+        window.treeRef = treeRef;
+        window.firebaseSet = set;
+        window.firebaseOnValue = onValue;
+
+        // Kích hoạt lắng nghe dữ liệu ngay khi Firebase sẵn sàng
+        if (typeof window.startListeningFirebase === "function") {
+            window.startListeningFirebase();
+        }
+    </script>
+
+    <style>
+        :root {
+            --primary-gradient: linear-gradient(135deg, #6a11cb 0%, #2575fc 100%); 
+            --node-bg: #ffffff;
+            --line-color: #a0c4ff; 
+            --text-main: #2c3e50; 
+            --text-sub: #2575fc;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            margin: 0;
+            padding: 30px 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            color: var(--text-main);
+            min-height: 100vh;
+            box-sizing: border-box;
+
+            background-color: #f4f7fc;
+            background-image: 
+                linear-gradient(rgba(37, 117, 252, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(37, 117, 252, 0.03) 1px, transparent 1px),
+                linear-gradient(180deg, #f4f7fc 0%, #e9f0fa 100%);
+            background-size: 25px 25px, 25px 25px, 100% 100%;
+            background-attachment: fixed;
+        }
+
+        h1 {
+            font-size: 30px;
+            font-weight: 700;
+            background: var(--primary-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 5px;
+            letter-spacing: -0.5px;
+        }
+        
+        .note-text {
+            color: #7f8c8d;
+            font-size: 13px;
+            margin-bottom: 35px;
+            font-style: italic;
+            letter-spacing: 0.5px;
+        }
+
+        .input-panel {
+            background: rgba(255, 255, 255, 0.9);
+            padding: 16px 28px;
+            border-radius: 50px;
+            box-shadow: 0 15px 35px rgba(37, 117, 252, 0.08);
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            align-items: center;
+            margin-bottom: 50px;
+            max-width: 1100px;
+            justify-content: center;
+            border: 1px solid rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(10px);
+            position: relative;
+            z-index: 1000; 
+        }
+
+        .input-panel input[type="text"] {
+            padding: 10px 16px;
+            border: 1px solid #d0e1f9;
+            border-radius: 20px;
+            outline: none;
+            font-size: 14px;
+            background-color: #fff;
+            color: var(--text-main);
+            transition: all 0.2s ease;
+        }
+
+        .input-panel input[type="text"]:focus {
+            border-color: #2575fc;
+            box-shadow: 0 0 0 3px rgba(37, 117, 252, 0.15);
+        }
+
+        .custom-select-wrapper {
+            position: relative;
+            user-select: none;
+            width: 220px;
+        }
+
+        .custom-select-trigger {
+            padding: 10px 16px;
+            border: 1px solid #d0e1f9;
+            border-radius: 20px;
+            font-size: 14px;
+            background-color: #fff;
+            color: var(--text-main);
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: all 0.2s ease;
+        }
+
+        .custom-options {
+            position: absolute;
+            top: calc(100% + 8px);
+            left: 0;
+            right: 0;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+            display: none;
+            max-height: 300px;
+            overflow-y: auto;
+            z-index: 1001;
+            border: 1px solid rgba(37, 117, 252, 0.1);
+            padding: 6px 0;
+        }
+
+        .custom-options.open { display: block; }
+
+        .custom-group-title {
+            padding: 8px 14px;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.8px;
+            text-transform: uppercase;
+        }
+        .title-th1 { background-color: #e3f2fd; color: #1565c0; }
+        .title-th2 { background-color: #f3e5f5; color: #6a1b9a; }
+        .title-th3 { background-color: #e8f5e9; color: #2e7d32; }
+        .title-th4 { background-color: #fff3e0; color: #ef6c00; }
+
+        .custom-option {
+            padding: 10px 20px;
+            font-size: 14px;
+            cursor: pointer;
+            color: var(--text-main);
+            transition: background 0.2s, color 0.2s;
+        }
+
+        .custom-option:hover { background-color: #f0f6ff; color: #2575fc; }
+
+        .btn-add {
+            background: var(--primary-gradient);
+            color: white;
+            border: none;
+            padding: 10px 24px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 14px;
+            box-shadow: 0 4px 15px rgba(37, 117, 252, 0.3);
+            transition: all 0.2s ease;
+        }
+
+        .btn-add:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(37, 117, 252, 0.4); }
+
+        .tree-container {
+            display: flex;
+            justify-content: center;
+            width: 100%;
+            overflow-x: auto;
+            padding: 20px 0;
+            position: relative;
+            z-index: 1;
+        }
+
+        .tree, .tree ul, .tree li { list-style-type: none; margin: 0; padding: 0; position: relative; }
+        .tree ul { display: flex; justify-content: center; padding-top: 35px; }
+        .tree li { text-align: center; position: relative; padding: 35px 15px 0 15px; }
+
+        .tree li::before, .tree li::after { content: ''; position: absolute; top: 0; right: 50%; border-top: 2px solid var(--line-color); width: 50%; height: 35px; }
+        .tree li::after { right: auto; left: 50%; border-left: 2px solid var(--line-color); }
+        .tree li:only-child::after, .tree li:only-child::before { display: none; }
+        .tree li:only-child { padding-top: 0; }
+        .tree li:first-child::before, .tree li:last-child::after { border: 0 none; }
+        .tree li:last-child::before { border-right: 2px solid var(--line-color); border-radius: 0 8px 0 0; }
+        .tree li:first-child::after { border-radius: 8px 0 0 0; }
+        .tree ul ul::before { content: ''; position: absolute; top: 0; left: 50%; border-left: 2px solid var(--line-color); width: 0; height: 35px; }
+
+        .node {
+            background: var(--node-bg);
+            border: 1px solid rgba(37, 117, 252, 0.15);
+            padding: 12px 18px;
+            border-radius: 16px;
+            display: inline-flex;
+            align-items: center;
+            gap: 14px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.03);
+            position: relative;
+            min-width: 200px;
+            text-align: left;
+            transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+        }
+
+        .node:hover { transform: translateY(-4px); border-color: #2575fc; box-shadow: 0 12px 25px rgba(37, 117, 252, 0.15); }
+
+        #node-root_family { background: var(--primary-gradient); border: none; box-shadow: 0 4px 20px rgba(37, 117, 252, 0.3); }
+        #node-root_family .node-name { color: white; }
+        #node-root_family .node-role { color: white; background: rgba(255,255,255,0.2); }
+        #node-root_family .node-img { background-color: rgba(255,255,255,0.2); color: white; border-color: rgba(255,255,255,0.3); }
+
+        .node-img { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; background-color: #eef4ff; display: flex; align-items: center; justify-content: center; font-size: 22px; border: 2px solid #fff; box-shadow: 0 4px 10px rgba(0,0,0,0.05); flex-shrink: 0; }
+        .node-info p { margin: 0; }
+        .node-name { font-weight: 600; font-size: 15px; color: var(--text-main); margin-bottom: 2px; }
+        .node-role { font-size: 11px; color: #2575fc; font-weight: 600; background-color: #edf3ff; padding: 2px 10px; border-radius: 20px; display: inline-block; }
+
+        .btn-delete { position: absolute; top: -6px; right: -6px; background: #2575fc; color: white; border: none; border-radius: 50%; width: 22px; height: 22px; font-size: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.2s ease, background 0.2s; box-shadow: 0 4px 10px rgba(37, 117, 252, 0.3); z-index: 10; }
+        .node:hover .btn-delete { opacity: 1; }
+        .btn-delete:hover { background: #ef4444; box-shadow: 0 4px 10px rgba(239, 68, 68, 0.3); }
+
+        /* --- TOAST NOTIFICATION --- */
+        .toast-notification {
+            position: fixed;
+            bottom: -80px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: linear-gradient(135deg, #ff416c 0%, #ff4b2b 100%);
+            color: white;
+            padding: 14px 28px;
+            border-radius: 30px;
+            box-shadow: 0 10px 25px rgba(255, 75, 43, 0.3);
+            font-weight: 600;
+            font-size: 14px;
+            z-index: 9999;
+            transition: bottom 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            white-space: nowrap;
+        }
+        .toast-notification.show { bottom: 30px; }
+
+        /* --- POPUP XÁC NHẬN XÓA --- */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(44, 62, 80, 0.4);
+            backdrop-filter: blur(4px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 99999;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+        .modal-overlay.open { opacity: 1; pointer-events: auto; }
+        .modal-box {
+            background: white;
+            padding: 24px 30px;
+            border-radius: 24px;
+            width: 90%;
+            max-width: 400px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.15);
+            text-align: center;
+            transform: scale(0.8);
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.15);
+        }
+        .modal-overlay.open .modal-box { transform: scale(1); }
+        .modal-title { font-size: 18px; font-weight: 700; color: #ef4444; margin: 0 0 10px 0; }
+        .modal-text { font-size: 14px; color: #555; line-height: 1.5; margin: 0 0 24px 0; }
+        .modal-buttons { display: flex; gap: 12px; justify-content: center; }
+        .btn-modal { padding: 10px 22px; border-radius: 20px; font-weight: 600; font-size: 14px; cursor: pointer; border: none; transition: all 0.2s; }
+        .btn-cancel { background: #f0f4f8; color: #5a6a85; }
+        .btn-cancel:hover { background: #e2e8f0; }
+        .btn-confirm { background: #ef4444; color: white; box-shadow: 0 4px 12px rgba(239, 68, 68, 0.2); }
+        .btn-confirm:hover { background: #dc2626; }
+    </style>
+</head>
+<body>
+
+    <h1>Sơ Đồ Tư Duy Gia Đình</h1>
+    <p class="note-text">Nền lưới Premium hiện đại - Kết nối Firebase Database trực tuyến</p>
+
+    <!-- Panel Nhập -->
+    <div class="input-panel">
+        <input type="text" id="name" placeholder="Họ và Tên...">
+        
+        <!-- Dropdown thế hệ -->
+        <div class="custom-select-wrapper">
+            <div class="custom-select-trigger" onclick="toggleDropdown(event)">
+                <span id="selectedRoleText">Bản thân</span>
+                <span>▼</span>
+            </div>
+            <div class="custom-options" id="customOptions">
+                <div class="custom-group-title title-th1">Thế hệ 1: Ông Bà</div>
+                <div class="custom-option" onclick="selectRole('Ông nội')">Ông nội</div>
+                <div class="custom-option" onclick="selectRole('Bà nội')">Bà nội</div>
+                <div class="custom-option" onclick="selectRole('Ông ngoại')">Ông ngoại</div>
+                <div class="custom-option" onclick="selectRole('Bà ngoại')">Bà ngoại</div>
+
+                <div class="custom-group-title title-th2">Thế hệ 2: Cha Mẹ, Cô Chú</div>
+                <div class="custom-option" onclick="selectRole('Bố')">Bố (Mẹ)</div>
+                <div class="custom-option" onclick="selectRole('Bác')">Bác</div>
+                <div class="custom-option" onclick="selectRole('Chú')">Chú</div>
+                <div class="custom-option" onclick="selectRole('Cô')">Cô</div>
+                <div class="custom-option" onclick="selectRole('Dì')">Dì</div>
+                <div class="custom-option" onclick="selectRole('Cậu')">Cậu</div>
+
+                <div class="custom-group-title title-th3">Thế hệ 3: Anh Chị Em</div>
+                <div class="custom-option" onclick="selectRole('Anh cả')">Anh cả</div>
+                <div class="custom-option" onclick="selectRole('Chị hai')">Chị hai</div>
+                <div class="custom-option" onclick="selectRole('Anh trai')">Anh trai</div>
+                <div class="custom-option" onclick="selectRole('Chị gái')">Chị gái</div>
+                <div class="custom-option" onclick="selectRole('Bản thân')">Bản thân</div>
+                <div class="custom-option" onclick="selectRole('Em trai')">Em trai</div>
+                <div class="custom-option" onclick="selectRole('Em gái')">Em gái</div>
+                <div class="custom-option" onclick="selectRole('Em út')">Em út</div>
+
+                <div class="custom-group-title title-th4">Thế hệ 4: Con Cháu</div>
+                <div class="custom-option" onclick="selectRole('Con trai')">Con trai</div>
+                <div class="custom-option" onclick="selectRole('Con gái')">Con gái</div>
+                <div class="custom-option" onclick="selectRole('Cháu')">Cháu</div>
+            </div>
+        </div>
+        <input type="hidden" id="roleSelectValue" value="Bản thân">
+        
+        <input type="file" id="photo" accept="image/*" style="width: 160px;">
+        <button class="btn-add" onclick="addMember()">Vẽ Nhánh</button>
+    </div>
+
+    <!-- Vùng Sơ đồ -->
+    <div class="tree-container">
+        <div class="tree">
+            <ul id="treeRoot"></ul>
+        </div>
+    </div>
+
+    <!-- TOAST THÔNG BÁO DƯỚI CÙNG -->
+    <div id="toastNotification" class="toast-notification">⚠️ Vui lòng nhập tên thành viên!</div>
+
+    <!-- POPUP XÁC NHẬN XÓA -->
+    <div id="deleteModal" class="modal-overlay">
+        <div class="modal-box">
+            <p class="modal-title">Xác nhận xóa</p>
+            <p class="modal-text">Bạn chắc chắn muốn xóa thành viên này? Các nhánh con bên dưới sẽ tự động chuyển về mục chung.</p>
+            <div class="modal-buttons">
+                <button class="btn-modal btn-cancel" onclick="closeDeleteModal()">Hủy</button>
+                <button class="btn-modal btn-confirm" onclick="confirmDelete()">Xóa ngay</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+    let rawData = [{ id: "root_family", name: "Gia Đình", role: "Gốc", parent: "0", photo: "" }];
+    let currentDeleteId = null;
+
+    // Lắng nghe và đồng bộ dữ liệu Realtime từ Firebase về giao diện
+    window.startListeningFirebase = function() {
+        if (window.treeRef && window.firebaseOnValue) {
+            window.firebaseOnValue(window.treeRef, (snapshot) => {
+                const data = snapshot.val();
+                if (data && data.length > 0) {
+                    rawData = data;
+                } else {
+                    rawData = [{ id: "root_family", name: "Gia Đình", role: "Gốc", parent: "0", photo: "" }];
+                }
+                updateUI(false); // Render giao diện mới nhưng không đẩy ngược lên Firebase tuần hoàn
+            });
+        }
+    }
+
+    // Dự phòng nếu script Module tải chậm hơn 1 chút
+    setTimeout(() => {
+        if (window.treeRef && window.firebaseOnValue) {
+            window.startListeningFirebase();
+        } else {
+            const local = localStorage.getItem('familySmartTreeDataPremium');
+            if (local) rawData = JSON.parse(local);
+            updateUI(false);
+        }
+    }, 1000);
+
+    function showToast() {
+        const toast = document.getElementById('toastNotification');
+        toast.classList.add('show');
+        setTimeout(() => { toast.classList.remove('show'); }, 3000);
+    }
+
+    function openDeleteModal(id) {
+        currentDeleteId = id;
+        document.getElementById('deleteModal').classList.add('open');
+    }
+
+    function closeDeleteModal() {
+        document.getElementById('deleteModal').classList.remove('open');
+        currentDeleteId = null;
+    }
+
+    function confirmDelete() {
+        if (currentDeleteId) {
+            rawData.forEach(m => {
+                if (m.parent === currentDeleteId) { m.parent = "root_family"; }
+            });
+            rawData = rawData.filter(m => m.id !== currentDeleteId);
+            updateUI(true);
+        }
+        closeDeleteModal();
+    }
+
+    function toggleDropdown(e) {
+        e.stopPropagation();
+        document.getElementById('customOptions').classList.toggle('open');
+    }
+
+    function selectRole(val) {
+        document.getElementById('selectedRoleText').innerText = val;
+        document.getElementById('roleSelectValue').value = val;
+        document.getElementById('customOptions').classList.remove('open');
+    }
+
+    window.addEventListener('click', function() {
+        const options = document.getElementById('customOptions');
+        if (options) options.classList.remove('open');
+    });
+
+    function autoFindParentId(role) {
+        if (["Ông nội", "Bà nội", "Ông ngoại", "Bà ngoại"].includes(role)) return "root_family";
+        if (["Bố", "Bác", "Chú", "Cô", "Dì", "Cậu"].includes(role)) {
+            let grandParent = rawData.find(m => ["Ông nội", "Bà nội", "Ông ngoại", "Bà ngoại"].includes(m.role));
+            return grandParent ? grandParent.id : "root_family";
+        }
+        if (["Anh cả", "Chị hai", "Anh trai", "Chị gái", "Bản thân", "Em trai", "Em gái", "Em út"].includes(role)) {
+            let parentNode = rawData.find(m => m.role === "Bố") || rawData.find(m => ["Bác", "Chú", "Cô", "Dì", "Cậu"].includes(m.role));
+            if (parentNode) return parentNode.id;
+            let grandParent = rawData.find(m => ["Ông nội", "Bà nội", "Ông ngoại", "Bà ngoại"].includes(m.role));
+            return grandParent ? grandParent.id : "root_family";
+        }
+        if (["Con trai", "Con gái", "Cháu"].includes(role)) {
+            let siblingNode = rawData.find(m => ["Bản thân", "Anh cả", "Chị hai", "Anh trai", "Chị gái"].includes(m.role));
+            if (siblingNode) return siblingNode.id;
+            let parentNode = rawData.find(m => m.role === "Bố");
+            return parentNode ? parentNode.id : "root_family";
+        }
+        return "root_family";
+    }
+
+    function arrayToTree(list) {
+        let map = {}, node, roots = [], i;
+        for (i = 0; i < list.length; i += 1) { map[list[i].id] = i; list[i].children = []; }
+        for (i = 0; i < list.length; i += 1) {
+            node = list[i];
+            if (node.parent !== "0" && map[node.parent] !== undefined) { list[map[node.parent]].children.push(node); } 
+            else { roots.push(node); }
+        }
+        return roots;
+    }
+
+    function renderTree(treeNodes) {
+        let html = '';
+        treeNodes.forEach(node => {
+            const imgHTML = node.photo ? `<img src="${node.photo}" class="node-img">` : `<div class="node-img">👤</div>`;
+            const deleteBtn = node.id !== "root_family" ? `<button class="btn-delete" onclick="openDeleteModal('${node.id}')">×</button>` : '';
+            
+            html += `<li>`;
+            html += `
+                <div class="node" id="node-${node.id}">
+                    ${deleteBtn}
+                    ${imgHTML}
+                    <div class="node-info">
+                        <p class="node-name">${node.name}</p>
+                        <span class="node-role">${node.role}</span>
+                    </div>
+                </div>
+            `;
+            if (node.children && node.children.length > 0) { html += `<ul>${renderTree(node.children)}</ul>`; }
+            html += `</li>`;
+        });
+        return html;
+    }
+
+    // Cập nhật giao diện và đồng bộ lên Database Cloud
+    function updateUI(syncToCloud = true) {
+        if (syncToCloud) {
+            if (window.treeRef && window.firebaseSet) {
+                window.firebaseSet(window.treeRef, rawData);
+            } else {
+                localStorage.setItem('familySmartTreeDataPremium', JSON.stringify(rawData));
+            }
+        }
+        const treeStructure = arrayToTree(JSON.parse(JSON.stringify(rawData)));
+        document.getElementById('treeRoot').innerHTML = renderTree(treeStructure);
+    }
+
+    function addMember() {
+        const nameInput = document.getElementById('name');
+        const roleValue = document.getElementById('roleSelectValue').value;
+        const photoInput = document.getElementById('photo');
+
+        if (!nameInput.value.trim()) {
+            showToast();
+            return;
+        }
+
+        const autoParentId = autoFindParentId(roleValue);
+        const newId = Date.now().toString();
+        const newMember = {
+            id: newId,
+            name: nameInput.value.trim(),
+            role: roleValue, 
+            parent: autoParentId,
+            photo: ''
+        };
+
+        const file = photoInput.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onloadend = function() {
+                newMember.photo = reader.result;
+                rawData.push(newMember);
+                updateUI(true);
+                nameInput.value = '';
+                photoInput.value = '';
+            }
+            reader.readAsDataURL(file);
+        } else {
+            rawData.push(newMember);
+            updateUI(true);
+            nameInput.value = '';
+            photoInput.value = '';
+        }
+    }
+
+    updateUI(false);
+</script>
+
+</body>
+</html>
